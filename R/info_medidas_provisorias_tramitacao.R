@@ -1,0 +1,91 @@
+#' Coletar Medidas Provisórias em Tramitação
+#'
+#' Esta função coleta dados sobre medidas provisórias em tramitação do site do Congresso Nacional do Brasil.
+#'
+#' @return Um dataframe contendo informações sobre medidas provisórias em tramitação.
+#' O dataframe possui as seguintes colunas:
+#' \describe{
+#'   \item{Link}{Link para acessar mais informações sobre a medida provisória.}
+#'   \item{Matéria}{Título da medida provisória.}
+#'   \item{Ementa}{Resumo ou descrição da medida provisória.}
+#'   \item{Prazo}{Prazo de vigência da medida provisória, especificando os prazos de 60 e 120 dias.}
+#'   \item{Status}{Status da medida provisória, indicando se está em tramitação.}
+#' }
+#'
+#' @export
+#'
+#' @import rvest
+#' @import dplyr
+#' @importFrom magrittr %>%
+#' @importFrom rvest read_html html_nodes html_node html_text html_attr
+#' @importFrom stringr str_trim
+#'
+coletar_medidas_provisorias_em_tramitacao <- function() {
+  # Função interna para raspar os dados das matérias em tramitação
+  raspar_dados_em_tramitacao <- function(url) {
+    # Inicializar listas para armazenar os dados
+    links <- character(0)
+    materias <- character(0)
+    ementas <- character(0)
+    prazos <- character(0)
+
+    # Tenta acessar a página e extrair os dados
+    tryCatch({
+      pagina <- read_html(url)
+
+      # Selecionar os elementos desejados
+      resumos <- pagina %>% html_nodes(".sf-lista-resumos__resumo")
+
+      # Iterar sobre os resumos para extrair os dados
+      for (resumo in resumos) {
+        # Link da matéria
+        link <- resumo %>% html_node("dt:contains('Mat\u00e9ria') + dd a") %>% html_attr("href")
+        links <- c(links, link)
+
+        # Matéria
+        materia <- resumo %>% html_node("dt:contains('Mat\u00e9ria') + dd a") %>% html_text() %>% str_trim()
+        materias <- c(materias, materia)
+
+        # Ementa
+        ementa <- resumo %>% html_node("dt:contains('Ementa') + dd") %>% html_text() %>% str_trim()
+        ementas <- c(ementas, ementa)
+
+        # Prazo de 60 dias
+        prazo_60 <- resumo %>% html_node("dt:contains('Prazo de 60 dias') + dd") %>% html_text() %>% str_trim()
+
+        # Prazo de 120 dias
+        prazo_120 <- resumo %>% html_node("dt:contains('Prazo de 120 dias') + dd") %>% html_text() %>% str_trim()
+
+        prazos <- c(prazos, paste(prazo_60, prazo_120, sep = " - "))
+      }
+
+      # Criar dataframe com os dados
+      dados <- data.frame(
+        Link = links,
+        Materia = materias,
+        Ementa = ementas,
+        Prazo = prazos,
+        Status = "em tramita\u00e7\u00e3o",
+        stringsAsFactors = FALSE
+      )
+
+      return(dados)
+
+    }, error = function(e) {
+      warning("Erro ao acessar a URL ", url, ": ", conditionMessage(e))
+      return(NULL)
+    })
+  }
+
+  # URL para as MPs em trâmite
+  url_mpv_em_tramitacao <- "https://www.congressonacional.leg.br/materias/medidas-provisorias/-/mpv/"
+
+  # Raspar dados das MPs em tramitação
+  dados_mpv_em_tramitacao <- raspar_dados_em_tramitacao(url_mpv_em_tramitacao)
+
+  return(dados_mpv_em_tramitacao)
+}
+
+
+
+
